@@ -1,0 +1,6 @@
+build/
+out/
+bin/
+obj/
+Tests/_data/
+*.nmview

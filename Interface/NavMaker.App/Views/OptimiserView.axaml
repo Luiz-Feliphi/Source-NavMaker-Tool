@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:NavMaker.App.Services" xmlns:vm="using:NavMaker.App.ViewModels"
+             x:Class="NavMaker.App.Views.OptimiserView" x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="14">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel>
+        <TextBlock Classes="title" Text="{Binding Report.ChangesTitle}" />
+        <TextBlock Classes="muted" Text="{Binding ApplyState}" TextWrapping="Wrap" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="accent" Command="{Binding ApplyCommand}" IsEnabled="{Binding CanApply}" Padding="18,9" VerticalAlignment="Center" AutomationProperties.Name="Apply"><TextBlock Text="{loc:Tr optimiser.apply}" /></Button>
+    </Grid>
+    <ItemsControl Grid.Row="1" ItemsSource="{Binding Report.ChangeSummary}" Margin="0,8">
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" Margin="0,1" /></DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Border Grid.Row="2" Classes="panel">
+      <Grid>
+        <ListBox ItemsSource="{Binding Report.Changes}" Background="Transparent" AutomationProperties.Name="Proposed changes" SelectionChanged="OnChangePicked">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ChangeRow">
+              <Grid ColumnDefinitions="130,*" Margin="2"><TextBlock Text="{Binding Kind}" FontWeight="SemiBold" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12" Classes="muted" TextWrapping="Wrap" /></Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Text="{loc:Tr optimiser.empty}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="380" IsVisible="{Binding !Report.HasChanges}" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:NavMaker.App.Services" xmlns:vm="using:NavMaker.App.ViewModels" xmlns:v="using:NavMaker.App.Viewer"
+             x:Class="NavMaker.App.Views.MapTab" x:DataType="vm:ViewerViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="10">
+    <WrapPanel Margin="0,0,0,8">
+      <ToggleButton IsChecked="{Binding Is3D}" Margin="0,0,8,0" AutomationProperties.Name="3D view" Content="3D" MinWidth="48" HorizontalContentAlignment="Center" />
+      <TextBlock Text="{loc:Tr map.compare}" VerticalAlignment="Center" Margin="0,0,6,0" Classes="muted" />
+      <ComboBox ItemsSource="{Binding CompareNames}" SelectedIndex="{Binding CompareIndex}" MinWidth="170" Margin="0,0,10,0" AutomationProperties.Name="Compare" />
+      <TextBlock Text="{loc:Tr map.colorby}" VerticalAlignment="Center" Margin="0,0,6,0" Classes="muted" />
+      <ComboBox ItemsSource="{Binding ColorNames}" SelectedIndex="{Binding ColorIndex}" MinWidth="130" Margin="0,0,10,0" AutomationProperties.Name="Colour by" />
+      <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+        <TextBlock Text="{loc:Tr map.slice}" VerticalAlignment="Center" Margin="0,0,6,0" Classes="muted" />
+        <Slider Value="{Binding Slice}" Minimum="0" Maximum="1" Width="130" VerticalAlignment="Center" AutomationProperties.Name="Height slice" />
+        <TextBlock Text="{Binding SliceText}" VerticalAlignment="Center" Margin="6,0,0,0" MinWidth="60" />
+      </StackPanel>
+      <Button Click="OnFit" Margin="0,0,8,0" AutomationProperties.Name="Fit"><StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconFit}" /><TextBlock Text="{loc:Tr map.fit}" /></StackPanel></Button>
+      <ToggleButton IsChecked="{Binding FlyMode}" IsVisible="{Binding Is3D}" Content="{loc:Tr map.fly}" AutomationProperties.Name="Fly mode" />
+    </WrapPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="180,*,250">
+      <Border Classes="panel" Padding="10">
+        <ScrollViewer>
+          <StackPanel>
+            <TextBlock Classes="header" Text="{loc:Tr map.layers}" Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding Layers}">
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:LayerToggle"><CheckBox IsChecked="{Binding IsOn}" Content="{Binding Label}" MinHeight="26" /></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="1" Classes="panel" Margin="8,0">
+        <Grid x:Name="Stage">
+          <v:MapView2D x:Name="View2D" IsVisible="{Binding !Is3D}" />
+          <v:MapView3D x:Name="View3D" IsVisible="{Binding Is3D}" />
+          <TextBlock Text="{loc:Tr map.empty}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="360" IsVisible="{Binding !HasData}" />
+          <Border Background="#CC16181B" CornerRadius="4" Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" IsVisible="{Binding Is3D}">
+            <TextBlock Text="{loc:Tr map.help3d}" FontSize="11" Classes="muted" />
+          </Border>
+          <Border Background="#CC16181B" CornerRadius="4" Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" IsVisible="{Binding !Is3D}">
+            <TextBlock Text="{loc:Tr map.help2d}" FontSize="11" Classes="muted" />
+          </Border>
+        </Grid>
+      </Border>
+      <Border Grid.Column="2" Classes="panel" Padding="10">
+        <ScrollViewer>
+          <StackPanel>
+            <TextBlock Classes="header" Text="{loc:Tr map.selection}" Margin="0,0,0,4" />
+            <SelectableTextBlock Text="{Binding SelectionText}" TextWrapping="Wrap" FontSize="12" />
+            <TextBlock Classes="header" Text="{loc:Tr map.legend}" />
+            <ItemsControl ItemsSource="{Binding Legend}">
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:LegendItem"><StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2"><Border Width="14" Height="14" CornerRadius="3" Background="{Binding Brush}" /><TextBlock Text="{Binding Label}" FontSize="12" /></StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{loc:Tr map.shapes}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="0,6,0,0">
+      <TextBlock Text="{Binding LoadState}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+      <TextBlock Grid.Column="1" Text="{Binding Cursor}" Classes="muted" FontSize="12" Margin="12,0" />
+      <TextBlock Grid.Column="2" Text="{Binding GlStatus}" Classes="muted" FontSize="12" IsVisible="{Binding Is3D}" MaxWidth="320" TextTrimming="CharacterEllipsis" />
+    </Grid>
+  </Grid>
+</UserControl>

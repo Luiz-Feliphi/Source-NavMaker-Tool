@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:NavMaker.App.Services" xmlns:vm="using:NavMaker.App.ViewModels" xmlns:views="using:NavMaker.App.Views"
+        x:Class="NavMaker.App.Views.MainWindow" x:DataType="vm:MainViewModel"
+        Title="NavMaker" Width="1360" Height="840" MinWidth="900" MinHeight="600" DragDrop.AllowDrop="True">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Padding="14,8" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Border Width="26" Height="26" CornerRadius="6" Background="{StaticResource AccentBrush}"><TextBlock Text="N" Foreground="#10201E" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+          <TextBlock Text="NavMaker" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Text="{loc:Tr app.tagline}" Classes="muted" VerticalAlignment="Center" />
+        </StackPanel>
+        <Border Grid.Column="1" Classes="banner err" Margin="20,0" IsVisible="{Binding !ResolvedCoreFound}" HorizontalAlignment="Left">
+          <TextBlock Text="{loc:Tr core.missing}" />
+        </Border>
+        <TextBlock Grid.Column="2" Text="{Binding Message}" Classes="muted" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="350,Auto,*">
+      <Border Classes="panel" Margin="10,10,0,10"><views:JobPanel DataContext="{Binding}" /></Border>
+      <GridSplitter Grid.Column="1" Width="8" ResizeDirection="Columns" />
+      <Border Grid.Column="2" Classes="panel" Margin="0,10,10,10">
+        <TabControl SelectedIndex="{Binding SelectedTab}" x:Name="Tabs">
+          <TabItem Header="{loc:Tr tab.progress}"><views:ProgressView DataContext="{Binding Run}" /></TabItem>
+          <TabItem Header="{loc:Tr tab.settings}"><views:SettingsView DataContext="{Binding}" /></TabItem>
+          <TabItem Header="{loc:Tr tab.map}"><views:MapTab DataContext="{Binding Viewer}" /></TabItem>
+          <TabItem Header="{loc:Tr tab.report}"><views:ReportView DataContext="{Binding Report}" /></TabItem>
+          <TabItem Header="{loc:Tr tab.optimiser}"><views:OptimiserView DataContext="{Binding}" /></TabItem>
+        </TabControl>
+      </Border>
+    </Grid>
+    <Border Grid.Row="2" Padding="14,4" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding CoreStatus}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding Run.State}" FontSize="12" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:NavMaker.App.Services" xmlns:vm="using:NavMaker.App.ViewModels"
+             x:Class="NavMaker.App.Views.SettingsView" x:DataType="vm:MainViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="FieldTemplate" x:DataType="vm:SettingField">
+      <Border Classes="panel" Padding="12,8" Margin="0,0,10,10" Width="318" Background="{StaticResource PanelRaisedBrush}">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="*" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding IsChanged}" ToolTip.Tip="changed" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="tool" Command="{Binding ResetThisCommand}" IsEnabled="{Binding IsChanged}" ToolTip.Tip="{loc:Tr settings.reset}" AutomationProperties.Name="Reset to default"><PathIcon Data="{StaticResource IconReset}" /></Button>
+          <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" Margin="0,4">
+            <NumericUpDown Value="{Binding Number}" IsVisible="{Binding IsNumber}" Increment="1" FormatString="0.###" MinWidth="140" AutomationProperties.Name="{Binding Label}" />
+            <CheckBox IsChecked="{Binding Flag}" IsVisible="{Binding IsBool}" Content="{loc:Tr settings.enabled}" AutomationProperties.Name="{Binding Label}" />
+            <TextBlock Text="{Binding Units}" Classes="muted" VerticalAlignment="Center" />
+            <TextBlock VerticalAlignment="Center" Classes="muted" FontSize="12"><Run Text="{loc:Tr settings.default}" /><Run Text=" " /><Run Text="{Binding DefaultText}" /></TextBlock>
+          </StackPanel>
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Help}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="14" Spacing="4">
+      <Grid ColumnDefinitions="Auto,200,Auto,*,Auto" RowDefinitions="Auto">
+        <TextBlock Text="{loc:Tr settings.profile}" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding Settings.ProfileNames}" SelectedIndex="{Binding Settings.Profile}" HorizontalAlignment="Stretch" AutomationProperties.Name="Profile" />
+        <Button Grid.Column="2" Margin="8,0,0,0" Command="{Binding Settings.ResetAllCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconReset}" /><TextBlock Text="{loc:Tr settings.resetall}" /></StackPanel></Button>
+        <TextBlock Grid.Column="4" VerticalAlignment="Center" Classes="muted"><Run Text="{loc:Tr settings.navversion}" /><Run Text=" " /><Run Text="{Binding Settings.NavVersion}" /></TextBlock>
+      </Grid>
+      <TextBlock Text="{Binding Settings.DefaultsError}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" IsVisible="{Binding Settings.DefaultsError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+      <TextBlock Classes="header" Text="{loc:Tr settings.npc}" />
+      <ItemsControl ItemsSource="{Binding Settings.Numbers}" ItemTemplate="{StaticResource FieldTemplate}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+
+      <TextBlock Classes="header" Text="{loc:Tr settings.flags}" />
+      <ItemsControl ItemsSource="{Binding Settings.Flags}" ItemTemplate="{StaticResource FieldTemplate}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+
+      <TextBlock Classes="header" Text="{loc:Tr settings.threads.header}" />
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <NumericUpDown Value="{Binding Settings.Threads}" Minimum="0" Maximum="256" Increment="1" FormatString="0" MinWidth="130" AutomationProperties.Name="Threads" />
+        <TextBlock Text="{loc:Tr settings.threads.help}" Classes="muted" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <TextBlock Classes="header" Text="{loc:Tr settings.optimiser}" />
+      <WrapPanel>
+        <CheckBox IsChecked="{Binding Settings.OptMerge}" Content="{loc:Tr opt.merge}" Margin="0,0,16,0" />
+        <CheckBox IsChecked="{Binding Settings.OptDuplicates}" Content="{loc:Tr opt.duplicates}" Margin="0,0,16,0" />
+        <CheckBox IsChecked="{Binding Settings.OptAddLinks}" Content="{loc:Tr opt.addlinks}" Margin="0,0,16,0" />
+        <CheckBox IsChecked="{Binding Settings.OptRemoveLinks}" Content="{loc:Tr opt.removelinks}" Margin="0,0,16,0" />
+        <CheckBox IsChecked="{Binding Settings.OptHeights}" Content="{loc:Tr opt.heights}" />
+      </WrapPanel>
+
+      <TextBlock Classes="header" Text="{loc:Tr settings.app}" />
+      <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+        <TextBlock Text="{loc:Tr settings.language}" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding Languages}" SelectedIndex="{Binding Language}" MinWidth="140" AutomationProperties.Name="Language" />
+        <TextBlock Grid.Row="1" Text="{loc:Tr settings.core}" VerticalAlignment="Center" />
+        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CorePath}" Watermark="navmaker.exe" AutomationProperties.Name="Core path" />
+        <Button Grid.Row="1" Grid.Column="2" Content="{loc:Tr browse}" Click="BrowseCore" />
+        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CoreStatus}" Classes="muted" TextWrapping="Wrap" />
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

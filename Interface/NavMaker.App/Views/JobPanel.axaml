@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:NavMaker.App.Services" xmlns:vm="using:NavMaker.App.ViewModels"
+             x:Class="NavMaker.App.Views.JobPanel" x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="*,Auto">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="14" Spacing="2">
+      <TextBlock Classes="header" Text="{loc:Tr map.header}" Margin="0,0,0,4" />
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBox Text="{Binding BspPath}" Watermark="{loc:Tr map.watermark}" AutomationProperties.Name="BSP" x:Name="BspBox" />
+        <Button Grid.Column="1" Margin="6,0,0,0" Content="{loc:Tr browse}" Click="BrowseBsp" AutomationProperties.Name="Browse BSP" />
+      </Grid>
+      <Border Classes="panel" Padding="10,12" Margin="0,6,0,0" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" Opacity="0.9">
+        <TextBlock Text="{loc:Tr map.drop}" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" />
+      </Border>
+      <ComboBox ItemsSource="{Binding Recent}" SelectedItem="{Binding SelectedRecent}" HorizontalAlignment="Stretch" PlaceholderText="{loc:Tr map.recent}" Margin="0,6,0,0" AutomationProperties.Name="Recent files" />
+
+      <StackPanel IsVisible="{Binding NeedsNav}" Spacing="2">
+        <TextBlock Classes="header" Text="{loc:Tr nav.header}" />
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Text="{Binding NavPath}" Watermark="{loc:Tr nav.watermark}" AutomationProperties.Name="NAV" />
+          <Button Grid.Column="1" Margin="6,0,0,0" Content="{loc:Tr browse}" Click="BrowseNav" />
+        </Grid>
+      </StackPanel>
+
+      <TextBlock Classes="header" Text="{loc:Tr game.header}" />
+      <ComboBox ItemsSource="{Binding Games}" SelectedItem="{Binding Game}" HorizontalAlignment="Stretch" AutomationProperties.Name="Game">
+        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+
+      <TextBlock Classes="header" Text="{loc:Tr job.header}" />
+      <ListBox ItemsSource="{Binding Jobs}" SelectedItem="{Binding Job}" AutomationProperties.Name="Job" Background="Transparent">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Margin="2,3" AutomationProperties.Name="{Binding Title}"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" FontSize="12" /></StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <StackPanel IsVisible="{Binding WritesOutput}" Spacing="2">
+        <TextBlock Classes="header" Text="{loc:Tr out.header}" />
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Text="{Binding OutputPath}" AutomationProperties.Name="Output file" />
+          <Button Grid.Column="1" Margin="6,0,0,0" Content="{loc:Tr browse}" Click="BrowseOutput" />
+        </Grid>
+      </StackPanel>
+
+    </StackPanel>
+  </ScrollViewer>
+  <StackPanel Grid.Row="1" Margin="14,4,14,14" Spacing="2">
+      <Border Classes="banner warn" IsVisible="{Binding OverwritePrompt}" Margin="0,8,0,0">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{loc:Tr out.exists}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="{loc:Tr out.replace}" Command="{Binding ConfirmOverwriteCommand}" />
+            <Button Content="{loc:Tr out.keep}" Command="{Binding DeclineOverwriteCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+        <Button Classes="accent" Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="0,9" AutomationProperties.Name="Start">
+          <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="{loc:Tr start}" /></StackPanel>
+        </Button>
+        <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding CancelCommand}" IsEnabled="{Binding IsRunning}" Padding="14,9" AutomationProperties.Name="Cancel">
+          <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconStop}" /><TextBlock Text="{loc:Tr cancel}" /></StackPanel>
+        </Button>
+      </Grid>
+      <TextBlock Text="{loc:Tr start.hint}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="{Binding !CanStart}" />
+  </StackPanel>
+  </Grid>
+</UserControl>
