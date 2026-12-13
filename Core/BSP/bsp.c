@@ -150,10 +150,6 @@ static nm_status load_edges(bsp_src *s, nm_bsp *b)
     for (uint32_t i = 0; i < b->num_edges; i++) {
         b->edges[i][0] = rd16(raw + 4 * (size_t)i);
         b->edges[i][1] = rd16(raw + 4 * (size_t)i + 2);
-        if (b->edges[i][0] >= b->num_vertices || b->edges[i][1] >= b->num_vertices) {
-            free(raw);
-            return bsp_bad(s->ctx, "edges", "edge %u names a missing vertex", i);
-        }
     }
     free(raw);
     LOAD(L_SURFEDGES);
@@ -199,6 +195,13 @@ static nm_status load_faces(bsp_src *s, nm_bsp *b, const int32_t *tex_flags, uin
         if (ne < 0 || f->first_edge < 0 || (uint64_t)f->first_edge + (uint64_t)ne > b->num_surfedges) {
             free(raw);
             return bsp_bad(s->ctx, "faces", "face %u edge range is outside surfedges", i);
+        }
+        /* Checked here, not per edge: map compilers leave garbage in edges that no face uses, edge 0 among them. */
+        for (int32_t k = f->first_edge; k < f->first_edge + ne; k++) {
+            const uint16_t *e = b->edges[b->surfedges[k] < 0 ? -(int64_t)b->surfedges[k] : b->surfedges[k]];
+            if (e[0] < b->num_vertices && e[1] < b->num_vertices) continue;
+            free(raw);
+            return bsp_bad(s->ctx, "faces", "face %u names a missing vertex", i);
         }
         if (ti >= 0 && (uint32_t)ti >= num_tex) { free(raw); return bsp_bad(s->ctx, "faces", "face %u names a missing texinfo", i); }
         if (di < -1 || (di >= 0 && (uint32_t)di >= num_dispinfo)) {
@@ -381,6 +384,31 @@ static nm_status load_raw(bsp_src *s, int id, uint8_t **dst, size_t *dst_size)
     return NM_OK;
 }
 
+/* Maps with their own content carry over 1 GB here, of which only model collision is ever needed. */
+static nm_status find_pak(bsp_src *s, nm_bsp *b, const char *path)
+{
+    const bsp_lump *l = &s->lump[L_PAKFILE];
+    b->path = malloc(strlen(path) + 1);
+    if (!b->path) return NM_ERR_MEMORY;
+    strcpy(b->path, path);
+    if (l->four) {
+        size_t size = 0;
+        const nm_status st = load_raw(s, L_PAKFILE, &b->pak, &size);
+        b->pak_size = size;
+        return st;
+    }
+    b->pak_ofs = (uint64_t)l->ofs;                  /* inside the file: read_header has checked it */
+    b->pak_size = (uint64_t)l->len;
+    return NM_OK;
+}
+
+nm_status nm_bsp_mount_pak(const nm_bsp *b, nm_content *content)
+{
+    if (!b->pak_size) return NM_OK;
+    return b->pak ? nm_content_mount_zip(content, b->pak, (size_t)b->pak_size)
+                  : nm_content_mount_zip_at(content, b->path, b->pak_ofs, b->pak_size);
+}
+
 nm_status nm_bsp_load(nm_ctx *ctx, const char *path, nm_bsp **out)
 {
     *out = NULL;
@@ -424,7 +452,7 @@ nm_status nm_bsp_load(nm_ctx *ctx, const char *path, nm_bsp **out)
     STEP(bsp_lump_read(&s, L_DISP_TRIS, &dt_raw, &dt_size));
     STEP(bsp_build_disps(ctx, b, tex_flags, num_tex, di_raw, di_size, dv_raw, dv_size, dt_raw, dt_size));
     STEP(load_vis(&s, b));
-    STEP(load_raw(&s, L_PAKFILE, &b->pak, &b->pak_size));
+    STEP(find_pak(&s, b, path));
     STEP(load_raw(&s, L_PHYSCOLLIDE, &b->phys, &b->phys_size));
     STEP(bsp_lump_read(&s, L_ENTITIES, &raw, &rsz));
     st = bsp_parse_entities(ctx, a, raw, rsz, b);
@@ -447,7 +475,7 @@ void nm_bsp_free(nm_bsp *b)
     free(b->planes); free(b->nodes); free(b->leafs); free(b->leafbrushes); free(b->brushes); free(b->brushsides);
     free(b->models); free(b->vertices); free(b->edges); free(b->surfedges); free(b->faces); free(b->disps);
     free(b->disp_verts); free(b->disp_tri_tags); free(b->props); free(b->prop_models); free(b->entities);
-    free(b->kvs); free(b->vis); free(b->pak); free(b->phys);
+    free(b->kvs); free(b->vis); free(b->pak); free(b->path); free(b->phys);
     bsp_arena *a = b->arena;
     if (a) { free(a->entity_text); free(a->prop_names); free(a); }
     free(b);

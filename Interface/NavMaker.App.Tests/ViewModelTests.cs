@@ -22,6 +22,37 @@ public class ViewModelTests
     }
 
     [AvaloniaFact]
+    public async Task AnOutputThatIsTheMapBecomesANav()
+    {
+        Assert.Equal("a/m.nav", MainViewModel.WithNavEnding("a/m.BSP")); Assert.Equal("a/m.NAV", MainViewModel.WithNavEnding("a/m.NAV"));
+        Assert.Equal("a/v1.2.nav", MainViewModel.WithNavEnding("a/v1.2")); Assert.Equal("", MainViewModel.WithNavEnding(""));
+        var (vm, dir) = await Ready();
+        vm.Job = vm.Jobs.First(j => j.Kind == JobKind.Generate); vm.OutputPath = vm.BspPath;
+        await vm.StartAsync(false);
+        Assert.Equal(Path.ChangeExtension(vm.BspPath, ".nav"), vm.OutputPath); Assert.Equal(Loc.T("state.done"), vm.Run.State);
+    }
+
+    [AvaloniaFact]
+    public void TheCorePathIsOnlyShownWhenItMatters()
+    {
+        var vm = new MainViewModel(new SettingsStore(T.Temp()), useTimer: false);
+        string? own = CoreProcess.Locate(null);
+        Assert.Equal(own is null, vm.ShowCorePath);
+        vm.CorePath = "C:/elsewhere/navmaker.exe"; Assert.True(vm.ShowCorePath);
+        if (own is not null) { vm.CorePath = own; Assert.False(vm.ShowCorePath); }
+    }
+
+    [AvaloniaFact]
+    public void QuickIsPassedToTheCoreAndRemembered()
+    {
+        Assert.Contains("--quick", CoreArgs.Generate("m.bsp", "gmod", "o.nav", true, false, [], 0, null, quick: true));
+        Assert.DoesNotContain("--quick", CoreArgs.Generate("m.bsp", "gmod", "o.nav", true, false, [], 0, null));
+        var store = new SettingsStore(T.Temp());
+        new MainViewModel(store, useTimer: false).Quick = true;
+        Assert.True(new MainViewModel(store, useTimer: false).Quick);
+    }
+
+    [AvaloniaFact]
     public async Task OnlyChangedSettingsArePassedAndResetRestoresTheDefault()
     {
         var (vm, _) = await Ready();

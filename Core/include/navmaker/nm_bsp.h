@@ -4,6 +4,7 @@
 #ifndef NM_BSP_H
 #define NM_BSP_H
 #include "nm_common.h"
+#include "nm_content.h"
 
 typedef struct nm_bsp_plane { nm_vec3 normal; float dist; int32_t type; } nm_bsp_plane;
 typedef struct nm_bsp_node { int32_t plane; int32_t children[2]; /* negative: -1 - leaf */ } nm_bsp_node;
@@ -67,13 +68,17 @@ typedef struct nm_bsp {
     nm_kv *kvs;                     uint32_t num_kvs;         /* repeated keys kept, in file order */
     int32_t num_clusters;                                     /* PVS, decompressed per call */
     uint8_t *vis;                   size_t vis_size;
-    uint8_t *pak;                   size_t pak_size;          /* zip, for nm_content_mount_zip */
+    char *path;                                               /* the file; must stay in place while the pak is mounted */
+    uint8_t *pak;                                             /* only when the whole lump was compressed */
+    uint64_t pak_ofs, pak_size;                               /* size 0: none. Use nm_bsp_mount_pak */
     uint8_t *phys;                  size_t phys_size;         /* LUMP_PHYSCOLLIDE, raw */
     void *arena;                                              /* private to the loader */
 } nm_bsp;
 
 nm_status nm_bsp_load(nm_ctx *ctx, const char *path, nm_bsp **out);
 void nm_bsp_free(nm_bsp *bsp);
+/* Mounts the files packed into the map. NM_OK when there are none. */
+nm_status nm_bsp_mount_pak(const nm_bsp *bsp, nm_content *content);
 
 /* First value of a key (case-insensitive), or fallback. */
 const char *nm_bsp_value(const nm_bsp *bsp, const nm_bsp_entity *e, const char *key, const char *fallback);

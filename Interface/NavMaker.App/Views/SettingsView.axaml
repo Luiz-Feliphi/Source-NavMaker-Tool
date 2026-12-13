@@ -56,10 +56,10 @@
       <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
         <TextBlock Text="{loc:Tr settings.language}" VerticalAlignment="Center" />
         <ComboBox Grid.Column="1" ItemsSource="{Binding Languages}" SelectedIndex="{Binding Language}" MinWidth="140" AutomationProperties.Name="Language" />
-        <TextBlock Grid.Row="1" Text="{loc:Tr settings.core}" VerticalAlignment="Center" />
-        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CorePath}" Watermark="navmaker.exe" AutomationProperties.Name="Core path" />
-        <Button Grid.Row="1" Grid.Column="2" Content="{loc:Tr browse}" Click="BrowseCore" />
-        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CoreStatus}" Classes="muted" TextWrapping="Wrap" />
+        <TextBlock Grid.Row="1" Text="{loc:Tr settings.core}" IsVisible="{Binding ShowCorePath}" VerticalAlignment="Center" />
+        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CorePath}" IsVisible="{Binding ShowCorePath}" Watermark="navmaker.exe" AutomationProperties.Name="Core path" />
+        <Button Grid.Row="1" Grid.Column="2" Content="{loc:Tr browse}" IsVisible="{Binding ShowCorePath}" Click="BrowseCore" />
+        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CoreStatus}" IsVisible="{Binding ShowCorePath}" Classes="muted" TextWrapping="Wrap" />
       </Grid>
     </StackPanel>
   </ScrollViewer>

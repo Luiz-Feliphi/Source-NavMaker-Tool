@@ -93,7 +93,7 @@ void area_build(garea *a, nm_vec3 nw, float ne_z, nm_vec3 se, float sw_z)
     a->inv_dy = valid ? 1.0f / (se.y - nw.y) : 0;
 }
 
-void area_build_from_nodes(gen *g, garea *a)
+void area_build_from_nodes(const gen *g, garea *a)
 {
     area_build(a, g->nodes[a->node[NM_NW]].pos, g->nodes[a->node[NM_NE]].pos.z, g->nodes[a->node[NM_SE]].pos,
                g->nodes[a->node[NM_SW]].pos.z);
@@ -181,6 +181,13 @@ void area_link(gen *g, garea *a, garea *b, int dir)
     links_push(g, &a->out[dir], b);
     links_remove(&a->in[dir], b);
     if (links_find(&b->out[opposite(dir)], a) < 0) add_incoming(g, b, a, opposite(dir));
+}
+
+void area_unlink(gen *g, garea *a, garea *b, int dir)
+{
+    if (!links_remove(&a->out[dir], b)) return;
+    if (area_linked(b, a, opposite(dir))) add_incoming(g, a, b, dir);
+    else links_remove(&b->in[opposite(dir)], a);
 }
 
 void area_cut(gen *g, garea *a, garea *b)

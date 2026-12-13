@@ -91,6 +91,7 @@ nm_status build_rectangles(gen *g);                 /* rectangles.c: section 6, 
 nm_status connect_areas(gen *g);                    /* connect.c: 7.1 */
 void fix_corners(gen *g);                           /* 7.9 */
 void fix_connections(gen *g);                       /* 7.10 */
+void drop_impossible_jumps(gen *g);                 /* not in the engine */
 void mark_jump_areas(gen *g);                       /* merge.c: 7.2 */
 nm_status merge_areas(gen *g);                      /* 7.3 */
 void split_under_overhangs(gen *g);                 /* 7.4 */
@@ -102,7 +103,7 @@ void obstacle_tops(gen *g);                         /* obstacle_tops.c: 7.8 */
 /* area.c: sections 10.1 to 10.5 */
 garea *area_create(gen *g);                         /* not in the list yet; NULL when out of memory */
 void area_build(garea *a, nm_vec3 nw, float ne_z, nm_vec3 se, float sw_z);
-void area_build_from_nodes(gen *g, garea *a);
+void area_build_from_nodes(const gen *g, garea *a);
 void area_append(gen *g, garea *a);                 /* list and grid */
 void area_destroy(gen *g, garea *a);                /* list, grid and every link */
 void area_unlist(gen *g, garea *a);
@@ -121,6 +122,7 @@ bool area_contains_point(const gen *g, const garea *a, nm_vec3 p);
 bool area_linked(const garea *a, const garea *b, int dir);           /* true for a == b, as in the engine */
 void area_link(gen *g, garea *a, garea *b, int dir);
 void area_cut(gen *g, garea *a, garea *b);
+void area_unlink(gen *g, garea *a, garea *b, int dir);   /* this side only */
 nm_vec3 area_portal(const garea *a, const garea *b, int dir, float *half_width);
 void area_assign_nodes(gen *g, const garea *from, garea *to);
 bool area_split(gen *g, garea *a, bool along_x, float at, garea **first, garea **second);

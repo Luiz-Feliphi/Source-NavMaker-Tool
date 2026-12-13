@@ -15,5 +15,5 @@ IDs, attributes, places and custom data of the areas that stay do not change. Hi
 area that takes it in. Visibility and encounter paths cannot be combined from two areas, so they are computed again when
 the file had them and areas went away (1 to 10 s on the maps tried).
 
-Measured on files made by the generator (`bad-link` before and after): cp_granary 39 to 15, pl_badwater 60 to 45,
-koth_viaduct 20 to 18; on the shipped gm_construct 7 to 4. Coverage and the number of separate parts stayed the same.
+Files from the generator have at most one `bad-link` left before this step (see architecture.md), so `merge` does most of
+the work there. `remove-link` matters for files made by a game: the shipped gm_construct goes from 7 to 4.

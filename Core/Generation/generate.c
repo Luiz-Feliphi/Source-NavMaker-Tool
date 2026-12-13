@@ -105,6 +105,7 @@ static nm_status build_mesh(gen *g)
     obstacle_tops(g);
     fix_corners(g);
     fix_connections(g);
+    drop_impossible_jumps(g);
     gen_progress(g, "merge", g->num_list, g->num_list);
     return gen_stop(g);
 }

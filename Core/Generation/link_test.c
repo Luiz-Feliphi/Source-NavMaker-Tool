@@ -14,6 +14,7 @@ typedef struct crossing {
     const nm_area *a, *b;
     int dir;
     float lo, hi;                                   /* shared stretch of the side */
+    float near;                                     /* where b begins for who comes from a: not underneath a */
 } crossing;
 
 static bool sweep(const crossing *c, nm_vec3 a, nm_vec3 b, float width, nm_trace *t)
@@ -24,22 +25,30 @@ static bool sweep(const crossing *c, nm_vec3 a, nm_vec3 b, float width, nm_trace
     return is_clear(t);
 }
 
-/* A point of the area at `at` along the side, `depth` behind the edge the mover crosses, or the area's middle when
- * the area is thinner than that. */
-static nm_vec3 stand(const nm_area *a, int dir, float at, float depth, bool leaving)
+/* The middle of the area at most: it can be thinner than the depth asked for. */
+static nm_vec3 stand(const nm_area *a, int dir, float at, float edge, float end, float depth)
 {
-    const bool x = is_horizontal(dir), low_edge = (dir == NM_NORTH || dir == NM_WEST) == leaving;
-    const float lo = x ? a->nw.x : a->nw.y, hi = x ? a->se.x : a->se.y;
-    depth = fminf(depth, (hi - lo) / 2);
-    const float v = low_edge ? lo + depth : hi - depth;
-    nm_vec3 p = { x ? v : at, x ? at : v, 0 };
+    const float v = edge + (end > edge ? 1.0f : -1.0f) * fminf(depth, fabsf(end - edge) / 2);
+    nm_vec3 p = is_horizontal(dir) ? nm_v3(v, at, 0) : nm_v3(at, v, 0);
     p.z = nm_area_z(a, p.x, p.y);
     return p;
 }
 
+/* Coordinate of the side of the area that faces dir. */
+static float side_of(const nm_area *a, int dir)
+{
+    return dir == NM_NORTH ? a->nw.y : dir == NM_EAST ? a->se.x : dir == NM_SOUTH ? a->se.y : a->nw.x;
+}
+
+static nm_vec3 leave(const crossing *c, float at, float depth)
+{ return stand(c->a, c->dir, at, side_of(c->a, c->dir), side_of(c->a, opposite(c->dir)), depth); }
+
+static nm_vec3 land(const crossing *c, float at, float depth)
+{ return stand(c->b, c->dir, at, c->near, side_of(c->b, c->dir), depth); }
+
 static bool passes_to(const crossing *c, float at, float depth, float width)
 {
-    const nm_vec3 from = stand(c->a, c->dir, at, width / 2, true), to = stand(c->b, c->dir, at, depth, false);
+    const nm_vec3 from = leave(c, at, width / 2), to = land(c, at, depth);
     nm_trace t;
     if (fabsf(to.z - from.z) <= c->p->step_height * 2 && sweep(c, from, to, width, &t)) return true;
     const float base = fmaxf(from.z, to.z);
@@ -56,7 +65,7 @@ static bool passes_to(const crossing *c, float at, float depth, float width)
 static bool passes(const crossing *c, float at, float width)
 {
     if (passes_to(c, at, width / 2, width)) return true;
-    const float drop = stand(c->a, c->dir, at, 0, true).z - stand(c->b, c->dir, at, 0, false).z;
+    const float drop = leave(c, at, 0).z - land(c, at, 0).z;
     for (int i = 1; i <= 3 && drop > c->p->step_height; i++)
         if (passes_to(c, at, width / 2 + (float)i * c->p->step_size / 2, width)) return true;
     return false;
@@ -82,7 +91,7 @@ static bool passes_anywhere(const crossing *c, float width, float spacing, float
         best = fmaxf(best, run);
     }
     if (stretch) *stretch = best;
-    return any;
+    return any || passes(c, c->lo, width) || passes(c, c->hi, width);
 }
 
 nm_link nm_test_link(const nm_world *world, const nm_gen_params *p, const nm_area *a, const nm_area *b, int dir,
@@ -92,18 +101,17 @@ nm_link nm_test_link(const nm_world *world, const nm_gen_params *p, const nm_are
     if (a == b || dir < 0 || dir >= NM_NUM_DIRS) return NM_LINK_NOT_ADJACENT;
     const bool x = is_horizontal(dir), low = dir == NM_NORTH || dir == NM_WEST;
     crossing c = { world, p, a, b, dir, x ? fmaxf(a->nw.y, b->nw.y) : fmaxf(a->nw.x, b->nw.x),
-                   x ? fminf(a->se.y, b->se.y) : fminf(a->se.x, b->se.x) };
-    const float edge = x ? (low ? a->nw.x : a->se.x) : (low ? a->nw.y : a->se.y);
-    const float near = x ? (low ? b->se.x : b->nw.x) : (low ? b->se.y : b->nw.y);
-    const float away = x ? (low ? b->nw.x : b->se.x) : (low ? b->nw.y : b->se.y);
-    const float gap = low ? edge - near : near - edge, beyond = low ? edge - away : away - edge;
+                   x ? fminf(a->se.y, b->se.y) : fminf(a->se.x, b->se.x), side_of(b, opposite(dir)) };
+    const float edge = side_of(a, dir), ahead = low ? -1.0f : 1.0f;
+    const float gap = (c.near - edge) * ahead, beyond = (side_of(b, dir) - edge) * ahead;
+    if (gap < 0) c.near = edge;                     /* a lower floor that goes on below a */
     /* Jump-down links reach half a step plus four steps away (findFirstAreaInDirection). */
     if (!(c.hi - c.lo > 0.1f) || gap > 4.5f * p->step_size + 0.1f || beyond <= 0.1f) return NM_LINK_NOT_ADJACENT;
 
     float rise = INFINITY, drop = INFINITY;
     for (int i = 0; i <= 2; i++) {
         const float at = c.lo + (c.hi - c.lo) * (float)i * 0.5f;
-        const float dz = stand(b, dir, at, 0, false).z - stand(a, dir, at, 0, true).z;
+        const float dz = land(&c, at, 0).z - leave(&c, at, 0).z;
         rise = fminf(rise, dz);
         drop = fminf(drop, -dz);
     }

@@ -85,7 +85,7 @@ static void check_one(void *user, size_t b, size_t e, int worker)
             }
         }
         nm_content *pak = nm_content_create(NULL);
-        if (bsp->pak_size) nm_content_mount_zip(pak, bsp->pak, bsp->pak_size);
+        nm_bsp_mount_pak(bsp, pak);
         /* one lookup per dictionary entry; props then count by model */
         uint8_t *known = calloc(bsp->num_prop_models ? bsp->num_prop_models : 1, 1);   /* 1 no mdl, 2 mdl only, 3 mdl+phy */
         for (uint32_t k = 0; k < bsp->num_prop_models; k++) {

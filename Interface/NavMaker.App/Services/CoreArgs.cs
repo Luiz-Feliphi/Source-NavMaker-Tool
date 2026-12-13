@@ -18,10 +18,11 @@ public static class CoreArgs
     }
 
     /// <summary>generate [--analyze]. The optimiser is a separate, reviewed step (see <see cref="Optimize"/>).</summary>
-    public static List<string> Generate(string bsp, string game, string output, bool analyze, bool force, IEnumerable<KeyValuePair<string, string>> sets, int threads, string? report)
+    public static List<string> Generate(string bsp, string game, string output, bool analyze, bool force, IEnumerable<KeyValuePair<string, string>> sets, int threads, string? report, bool quick = false)
     {
         var a = new List<string> { "generate", bsp, "-o", output };
         if (analyze) a.Add("--analyze");
+        if (quick) a.Add("--quick");
         if (force) a.Add("--force");
         Common(a, game, sets, threads, report);
         return a;

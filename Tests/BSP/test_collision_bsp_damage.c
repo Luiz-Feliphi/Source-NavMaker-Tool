@@ -40,9 +40,15 @@ static const char ENTITIES[] =
     "{ \"classname\" \"last\" \"unterminated\" \"string";
 
 /* lumps: 0 entities, 1 planes, 5 nodes, 6 texinfo, 10 leafs, 14 models, 17 leafbrushes, 18 brushes, 19 brushsides */
-static void build_map(buf *out, const char *entities, size_t ent_len)
+static void build_map_with_face(buf *out, const char *entities, size_t ent_len, int surfedge)
 {
     buf lump[64] = { { 0 } };
+    if (surfedge >= 0) {                            /* lumps 3, 12, 13, 7: one point, edge 0 is garbage, edge 1 is good */
+        pad(&lump[3], 12);
+        i16(&lump[12], -1); i16(&lump[12], -1); pad(&lump[12], 4);
+        i32(&lump[13], surfedge);
+        pad(&lump[7], 8); i16(&lump[7], 1); i16(&lump[7], 0); i16(&lump[7], -1); pad(&lump[7], 42);
+    }
     put(&lump[0], entities, ent_len);
     static const float pl[6][4] = { { 0, 0, 1, 0 }, { 0, 0, -1, 100 }, { 1, 0, 0, 1000 }, { -1, 0, 0, 1000 }, { 0, 1, 0, 1000 }, { 0, -1, 0, 1000 } };
     for (int i = 0; i < 6; i++) { f32(&lump[1], pl[i][0]); f32(&lump[1], pl[i][1]); f32(&lump[1], pl[i][2]); f32(&lump[1], pl[i][3]); i32(&lump[1], 2); }
@@ -72,6 +78,8 @@ static void build_map(buf *out, const char *entities, size_t ent_len)
     memcpy(out->p + table + 64 * 16, &rev, 4);
     for (int i = 0; i < 64; i++) { put(out, lump[i].p, lump[i].n); free(lump[i].p); }
 }
+
+static void build_map(buf *out, const char *entities, size_t ent_len) { build_map_with_face(out, entities, ent_len, -1); }
 
 /* Folders synced by a cloud client can refuse a rename for a moment: try again. */
 static nm_status write_file(const char *path, const void *d, size_t n)
@@ -144,6 +152,21 @@ static void test_world_on_synthetic(const nm_bsp *b)
     CHECK(nm_point_contents(w, nm_v3(0, 0, 10)) == 0);
     CHECK(nm_bsp_point_leaf(b, nm_v3(0, 0, 10)) == 0 && nm_bsp_point_leaf(b, nm_v3(0, 0, -10)) == 1);
     nm_world_destroy(w);
+}
+
+/* Map compilers leave edges with garbage in them: harmless until a face uses one. */
+static void garbage_edges(void)
+{
+    nm_ctx ctx = { .log = quiet };
+    for (int edge = 0; edge < 2; edge++) {
+        buf m = { 0 };
+        build_map_with_face(&m, ENTITIES, sizeof ENTITIES - 1, edge);
+        CHECK(write_file(DMG, m.p, m.n) == NM_OK);
+        nm_bsp *b = NULL;
+        CHECK(nm_bsp_load(&ctx, DMG, &b) == (edge ? NM_OK : NM_ERR_FORMAT));
+        nm_bsp_free(b);
+        free(m.p);
+    }
 }
 
 /* A loaded map, however it was damaged, must be safe to use. */
@@ -231,6 +254,7 @@ static void damage_loop(const uint8_t *orig, size_t n, damage_stats *s, bool eve
 
 int main(void)
 {
+    garbage_edges();
 #ifdef _WIN32
     _mkdir("Tests/_data");
 #endif

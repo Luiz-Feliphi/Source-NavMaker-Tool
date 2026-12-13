@@ -36,6 +36,11 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
+      <StackPanel IsVisible="{Binding Generates}" Spacing="2" Margin="0,6,0,0">
+        <CheckBox IsChecked="{Binding Quick}" Content="{loc:Tr quick}" AutomationProperties.Name="Quick" />
+        <TextBlock Text="{loc:Tr quick.desc}" Classes="muted" TextWrapping="Wrap" FontSize="12" />
+      </StackPanel>
+
       <StackPanel IsVisible="{Binding WritesOutput}" Spacing="2">
         <TextBlock Classes="header" Text="{loc:Tr out.header}" />
         <Grid ColumnDefinitions="*,Auto">

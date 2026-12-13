@@ -26,7 +26,7 @@ static bool map_load(map *m, const char *steam, const char *name)
     snprintf(path, sizeof path, "maps/%s.nav", name);
     ok = ok && nm_content_read(m->content, path, &data, &size) == NM_OK && nm_nav_read(&ctx, data, size, &m->real) == NM_OK;
     free(data);
-    if (ok && m->bsp->pak_size) nm_content_mount_zip(m->content, m->bsp->pak, m->bsp->pak_size);
+    if (ok) nm_bsp_mount_pak(m->bsp, m->content);
     nm_gen_defaults(gmod ? NM_GAME_GMOD : NM_GAME_TF2, &m->p);
     m->p.hiding_spots = m->p.visibility = false;
     return ok && nm_world_create(&ctx, m->bsp, m->content, &m->world) == NM_OK;
@@ -95,6 +95,7 @@ static bool run_map(const char *steam, const char *name)
         if (!g_real_only) CHECK(nm_generate(&ctx, m.world, m.bsp, &m.p, &ours) == NM_OK);
         printf("%s %s\n", name, m.real->bsp_size == m.bsp->file_size ? "" : "(OTHER BSP)");
         nm_quality *a = analyze(&m, m.real, "real"), *b = ours ? analyze(&m, ours, "ours") : NULL;
+        if (b) CHECK(b->by_kind[NM_ISSUE_BAD_LINK] <= 1 && b->by_kind[NM_ISSUE_OFF_GROUND] + b->by_kind[NM_ISSUE_PARTLY_OFF_GROUND] <= b->areas / 100);
         if (!g_counts) print_table(a, b);
         nm_quality_free(a);
         nm_quality_free(b);
@@ -118,7 +119,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-c")) g_counts = true;
         else named++, done += run_map(steam, argv[i]);
     }
-    if (!named) done += run_map(steam, "ctf_2fort");
+    if (!named) done += run_map(steam, "ctf_2fort") + run_map(steam, "koth_viaduct");
     if (!done) {
         printf("no game map with a NAV file found\n");
         return NM_SKIP;

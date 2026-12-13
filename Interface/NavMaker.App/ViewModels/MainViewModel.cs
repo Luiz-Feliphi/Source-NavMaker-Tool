@@ -49,11 +49,13 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _selectedTab;
     [ObservableProperty] private string? _selectedRecent;
     [ObservableProperty] private int _language;
+    [ObservableProperty] private bool _quick;
     [ObservableProperty] private bool _canApply;
     [ObservableProperty] private string _applyState = "";
 
     public bool NeedsBsp => Job?.Kind != JobKind.AnalyseNav;
     public bool NeedsNav => Job?.Kind is JobKind.AnalyseNav or JobKind.OptimiseNav;
+    public bool Generates => !NeedsNav;
     public bool WritesOutput => Job?.Kind != JobKind.AnalyseNav;
     public bool CanStart => !IsRunning && ResolvedCore() is not null && Game is not null && Job is not null
         && (!NeedsBsp && BspPath.Length == 0 || File.Exists(BspPath)) && (!NeedsNav || File.Exists(NavPath))
@@ -65,7 +67,7 @@ public sealed partial class MainViewModel : ObservableObject
         _temp = Path.Combine(Path.GetTempPath(), $"NavMaker-{Environment.ProcessId}-{Guid.NewGuid():N}");
         Loc.Instance.Language = _app.Language; Language = Math.Max(0, Array.IndexOf(Loc.Languages, _app.Language));
         Run = new RunViewModel(useTimer); Report = new ReportViewModel(Viewer); Settings = new SettingsViewModel(store, _app);
-        CorePath = _app.CorePath ?? "";
+        CorePath = _app.CorePath ?? ""; Quick = _app.Quick;
         foreach (string r in _app.RecentFiles) Recent.Add(r);
         BuildJobs(); Job = Jobs[1];
         Viewer.MapRequested += () => SelectedTab = (int)Tab.Map;
@@ -82,6 +84,8 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public string? ResolvedCore() => CoreProcess.Locate(CorePath);
+    /// <summary>The core comes with the app, so its path is only worth asking for when it is missing or set to another file.</summary>
+    public bool ShowCorePath => CoreProcess.Locate(null) is not { } own || CorePath.Length > 0 && !string.Equals(CorePath, own, StringComparison.OrdinalIgnoreCase);
     public bool ResolvedCoreFound => ResolvedCore() is not null;
 
     // ---- startup -----------------------------------------------------------------------------------------------------
@@ -110,8 +114,9 @@ public sealed partial class MainViewModel : ObservableObject
         lock (_defaultsLock) if (seq == _defaultsSeq && Game?.Id == game) Settings.Load(game, d);
     }
 
-    partial void OnCorePathChanged(string value) { _app.CorePath = value.Length == 0 ? null : value; _store.Save(_app); CoreStatus = ResolvedCore() is { } e ? Loc.T("core.found", e) : Loc.T("core.missing"); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(ResolvedCoreFound)); }
+    partial void OnCorePathChanged(string value) { _app.CorePath = value.Length == 0 ? null : value; _store.Save(_app); CoreStatus = ResolvedCore() is { } e ? Loc.T("core.found", e) : Loc.T("core.missing"); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(ResolvedCoreFound)); OnPropertyChanged(nameof(ShowCorePath)); }
     partial void OnLanguageChanged(int value) { Loc.Instance.Language = Loc.Languages[Math.Clamp(value, 0, Loc.Languages.Length - 1)]; _app.Language = Loc.Instance.Language; _store.Save(_app); }
+    partial void OnQuickChanged(bool value) { _app.Quick = value; _store.Save(_app); }
     partial void OnBspPathChanged(string value) { UpdateDefaultOutput(); OnPropertyChanged(nameof(CanStart)); }
     partial void OnNavPathChanged(string value) { UpdateDefaultOutput(); OnPropertyChanged(nameof(CanStart)); }
     partial void OnIsRunningChanged(bool value) => OnPropertyChanged(nameof(CanStart));
@@ -119,7 +124,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedRecentChanged(string? value) { if (value is not null) SetInput(value); }
     partial void OnJobChanged(JobItem? value)
     {
-        OnPropertyChanged(nameof(NeedsBsp)); OnPropertyChanged(nameof(NeedsNav)); OnPropertyChanged(nameof(WritesOutput)); OnPropertyChanged(nameof(CanStart)); UpdateDefaultOutput();
+        OnPropertyChanged(nameof(NeedsBsp)); OnPropertyChanged(nameof(NeedsNav)); OnPropertyChanged(nameof(Generates)); OnPropertyChanged(nameof(WritesOutput)); OnPropertyChanged(nameof(CanStart)); UpdateDefaultOutput();
     }
 
     /// <summary>The output beside the map name, or beside the NAV for an existing one. Never replaces what the user typed.</summary>
@@ -130,6 +135,11 @@ public sealed partial class MainViewModel : ObservableObject
         if (BspPath.Length == 0) return "";
         return Path.Combine(Path.GetDirectoryName(BspPath) ?? "", Path.GetFileNameWithoutExtension(BspPath) + ".nav");
     }
+
+    /// <summary>Picking the map itself as the output is an easy mistake: map.bsp becomes map.nav, any other name gets .nav added.</summary>
+    public static string WithNavEnding(string path) =>
+        path.Length == 0 || path.EndsWith(".nav", StringComparison.OrdinalIgnoreCase) ? path
+        : path.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase) ? Path.ChangeExtension(path, ".nav") : path + ".nav";
 
     private void UpdateDefaultOutput()
     {
@@ -158,6 +168,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task StartAsync(bool replaceConfirmed)
     {
         if (!CanStart) return;
+        OutputPath = WithNavEnding(OutputPath.Trim());
         if (Job!.Kind is JobKind.Generate or JobKind.GenerateAnalyse && File.Exists(OutputPath) && !replaceConfirmed)
         {
             _pending = () => StartAsync(true); OverwritePrompt = true; return;
@@ -193,18 +204,18 @@ public sealed partial class MainViewModel : ObservableObject
             switch (Job!.Kind)
             {
                 case JobKind.Generate:
-                    await Step(core, "generate", CoreArgs.Generate(BspPath, Game_, OutputPath, false, force, sets, threads, null));
+                    await Step(core, "generate", CoreArgs.Generate(BspPath, Game_, OutputPath, false, force, sets, threads, null, Quick));
                     await Show(core, BspPath, [OutputPath], view, null);
                     break;
                 case JobKind.GenerateAnalyse:
-                    await Step(core, "generate", CoreArgs.Generate(BspPath, Game_, OutputPath, true, force, sets, threads, report));
+                    await Step(core, "generate", CoreArgs.Generate(BspPath, Game_, OutputPath, true, force, sets, threads, report, Quick));
                     await Show(core, BspPath, [OutputPath], view, report);
                     break;
                 case JobKind.GenerateAnalyseOptimise:
                 {
                     // Generated to a temporary file so that the optimiser can be reviewed before anything is written.
                     string gen = Path.Combine(_temp, "generated.nav");
-                    await Step(core, "generate", CoreArgs.Generate(BspPath, Game_, gen, true, true, sets, threads, report));
+                    await Step(core, "generate", CoreArgs.Generate(BspPath, Game_, gen, true, true, sets, threads, report, Quick));
                     await DryRun(core, gen, BspPath, dry, report, view, OutputPath, gen);
                     break;
                 }

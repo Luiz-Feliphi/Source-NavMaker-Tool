@@ -66,6 +66,23 @@ answers. The result is the same with 1 or 64 threads.
 **Static props need game content.** The BSP holds only the prop's model name. Its collision is in `.phy`, so the tool
 reads VPKs and the map's own pak lump. Without content it still works, and says which props were skipped.
 
+## Where the generator leaves the engine on purpose
+
+The engine's own steps gave 424 `bad-link` on a large terrain map (46000 areas) and 165 on a city map; now 1 and 0.
+
+- Jumps down look for the area one unit inside the cell (`into_cell`), not exactly on its corner, where the engine also
+  finds the area across the corner.
+- On displacements, two areas merge only when every sampled node stays within a step of the merged area
+  (`follows_ground`). The engine compares two slopes at a time, and one area ended up 80 units off the ground. Cost:
+  92.5 instead of 94 % identical areas on koth_viaduct.
+- Sampling also starts at every `info_teleport_destination`: rp_pop_kingdom_01a is zones joined only by teleporters, and
+  from the spawns alone 17 of its 20 destinations had no mesh.
+- Last, one-way jumps that a whole body cannot make are dropped (`drop_impossible_jumps`).
+
+Large maps: the pak lump is read piece by piece from the file (over 1 GB in some maps), and a garbage edge is an error only
+when a face uses it. `--quick` matters there: visibility compares pairs of areas, about 50 minutes (estimated from the
+first 3 %) for 46000 areas against 25 s for everything else; 37 s for 16000 areas.
+
 ## Measured facts (2026-12-12)
 
 - All 46 NAV files in TF2's VPK are version 16, subversion 2, analyzed. The 4 GMod NAVs found are version 16,

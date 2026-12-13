@@ -260,6 +260,10 @@ static void spawn_seeds(gen *g, seeds *s)
     for (uint32_t i = 0; g->p.extra_seeds && b && i < b->num_entities; i++)
         if (&b->entities[i] != first && is_spawn(b->entities[i].classname))
             seed_add(g, s, nm_bsp_vec(b, &b->entities[i], "origin", nm_v3(0, 0, 0)));
+    /* Not in the engine: large maps are often zones joined only by teleporters, and it maps just the first. */
+    for (uint32_t i = 0; b && i < b->num_entities; i++)
+        if (strcasecmp(b->entities[i].classname, "info_teleport_destination") == 0)
+            seed_add(g, s, nm_bsp_vec(b, &b->entities[i], "origin", nm_v3(0, 0, 0)));
 }
 
 static void warn_unreached(gen *g)

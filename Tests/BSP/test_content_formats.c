@@ -201,6 +201,22 @@ static void test_zip(void)
     CHECK(nm_content_read(c, "", &d, &n) != NM_OK);
     nm_content_destroy(c);
 
+    buf map = { 0 };                                /* the same archive in the middle of a file, as in a BSP */
+    put(&map, plain, 777);
+    put(&map, z.p, z.n);
+    put(&map, plain, 99);
+    write_file(ROOT "/inside.bin", map.p, map.n);
+    c = nm_content_create(NULL);
+    CHECK(nm_content_mount_zip_at(c, ROOT "/absent.bin", 777, z.n) == NM_ERR_IO);
+    CHECK(nm_content_mount_zip_at(c, ROOT "/inside.bin", 776, z.n) != NM_OK);
+    CHECK(nm_content_mount_zip_at(c, ROOT "/inside.bin", 777, z.n) == NM_OK);
+    CHECK(same(c, "materials/stored.vmt", "stored data", 11));
+    CHECK(same(c, "models/deflate.bin", six, 6000));
+    CHECK(same(c, "sound/valve_lzma.bin", plain, 8000));
+    CHECK(nm_content_read(c, "bad/size.bin", &d, &n) != NM_OK && !d);
+    nm_content_destroy(c);
+    free(map.p);
+
     /* damaged archives: every cut and many flipped bytes either mount or fail, and reading never crashes */
     int mounted = 0, tried = 0;
     for (size_t cut = 0; cut < z.n; cut += 5) {

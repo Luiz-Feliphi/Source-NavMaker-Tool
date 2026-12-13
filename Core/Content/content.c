@@ -20,10 +20,10 @@ typedef enum { K_DIR, K_VPK, K_GMA, K_ZIP } kind;
 typedef struct {
     kind kind;
     char *id;                     /* normalised source path, to refuse mounting twice */
-    char *path;                   /* folder, dir VPK, GMA file; unused for zip */
+    char *path;                   /* folder, dir VPK, GMA file, file that holds a zip */
     char *vpk_base;               /* VPK: path without "_dir.vpk" */
-    uint64_t data_base;           /* VPK: where archive 0x7FFF data starts in the dir file */
-    uint8_t *mem; size_t mem_size;/* zip, or a compressed GMA once something was read from it */
+    uint64_t data_base;           /* VPK: where archive 0x7FFF data starts in the dir file; zip: its start */
+    uint8_t *mem; size_t mem_size;/* zip given as memory, or a compressed GMA once it was read; size of any zip */
     bool packed;                  /* GMA inside an LZMA stream */
     entry *e; uint32_t n, cap;
     char *pool; size_t pool_len, pool_cap;
@@ -376,77 +376,119 @@ nm_status nm_content_mount_gma(nm_content *c, const char *path)
 
 /* ---- zip ---- */
 
+static nm_status zip_get(const mount *m, uint64_t ofs, void *buf, size_t n)
+{
+    if (ofs > m->mem_size || n > m->mem_size - ofs) return NM_ERR_FORMAT;
+    if (!m->mem) return nm_read_at(m->path, m->data_base + ofs, buf, n);
+    memcpy(buf, m->mem + ofs, n);
+    return NM_OK;
+}
+
+static nm_status zip_parse_directory(mount *m, const uint8_t *dir, size_t size, uint32_t count)
+{
+    char norm[1024], name[1024];
+    cur ce = { dir, size, 0, false };
+    for (uint32_t i = 0; i < count; i++) {
+        if (cur_get(&ce, 4) != 0x02014B50u) return NM_ERR_FORMAT;
+        ce.pos += 6;
+        uint32_t method = (uint32_t)cur_get(&ce, 2);
+        ce.pos += 8;
+        uint32_t csize = (uint32_t)cur_get(&ce, 4), usize = (uint32_t)cur_get(&ce, 4);
+        uint32_t nl = (uint32_t)cur_get(&ce, 2), xl = (uint32_t)cur_get(&ce, 2), cl = (uint32_t)cur_get(&ce, 2);
+        ce.pos += 8;
+        uint32_t local = (uint32_t)cur_get(&ce, 4);
+        if (ce.err || nl >= sizeof name || (size_t)nl + xl + cl > size - ce.pos) return NM_ERR_FORMAT;
+        memcpy(name, dir + ce.pos, nl);
+        name[nl] = 0;
+        ce.pos += (size_t)nl + xl + cl;
+        if (!nl || name[nl - 1] == '/' || usize > MAX_ENTRY_BYTES) continue;
+        if ((uint64_t)local + 30 + csize > m->mem_size) return NM_ERR_FORMAT;
+        size_t kl = nm_norm_path(name, norm, sizeof norm);
+        if (!kl) continue;
+        entry en = { .method = (uint16_t)method, .size = usize, .csize = csize, .ofs = local };
+        nm_status st = idx_add(m, norm, kl, &en);
+        if (st != NM_OK) return st;
+    }
+    return NM_OK;
+}
+
+static nm_status zip_index(mount *m)
+{
+    const size_t tail = m->mem_size < 65557 ? m->mem_size : 65557;
+    uint8_t *buf = malloc(tail), *dir = NULL;
+    if (!buf) return NM_ERR_MEMORY;
+    nm_status st = zip_get(m, m->mem_size - tail, buf, tail);
+    size_t at = tail - 22;
+    while (st == NM_OK && at > 0 && memcmp(buf + at, "PK\5\6", 4)) at--;
+    if (st == NM_OK && memcmp(buf + at, "PK\5\6", 4)) st = NM_ERR_FORMAT;
+    if (st == NM_OK) {
+        cur e = { buf, tail, at + 10, false };
+        const uint32_t count = (uint32_t)cur_get(&e, 2), size = (uint32_t)cur_get(&e, 4), ofs = (uint32_t)cur_get(&e, 4);
+        if (size > m->mem_size) st = NM_ERR_FORMAT;
+        else if (!(dir = malloc((size_t)size + 1))) st = NM_ERR_MEMORY;
+        else st = zip_get(m, ofs, dir, size);
+        if (st == NM_OK) st = zip_parse_directory(m, dir, size, count);
+    }
+    free(buf);
+    free(dir);
+    return st == NM_OK ? idx_seal(m) : st;
+}
+
+static nm_status zip_push(nm_content *c, mount *m)
+{
+    const nm_status st = m->id ? zip_index(m) : NM_ERR_MEMORY;
+    if (st == NM_OK) return push_mount(c, m);
+    mount_free(m);
+    return st;
+}
+
 nm_status nm_content_mount_zip(nm_content *c, const void *data, size_t size)
 {
     if (size < 22 || size > 0xFFFFFFF0u) return NM_ERR_FORMAT;
-    mount m = { .kind = K_ZIP, .id = NULL };
-    m.mem = malloc(size);
+    mount m = { .kind = K_ZIP, .mem = malloc(size), .mem_size = size };
     if (!m.mem) return NM_ERR_MEMORY;
     memcpy(m.mem, data, size);
-    m.mem_size = size;
     char idbuf[64];
     snprintf(idbuf, sizeof idbuf, "<zip %zu %p>", size, (void *)m.mem);
     m.id = dupstr(idbuf);
+    return zip_push(c, &m);
+}
 
-    const uint8_t *z = m.mem;
-    size_t eocd = size - 22, lim = size > 65557 ? size - 65557 : 0;
-    while (eocd > lim && memcmp(z + eocd, "PK\5\6", 4)) eocd--;
-    nm_status st = NM_ERR_FORMAT;
-    cur e = { z, size, eocd + 10, false };
-    if (!memcmp(z + eocd, "PK\5\6", 4)) {
-        uint32_t count = (uint32_t)cur_get(&e, 2);
-        cur_get(&e, 4);
-        uint32_t cd = (uint32_t)cur_get(&e, 4);
-        cur ce = { z, size, cd, cd > size };
-        st = NM_OK;
-        char norm[1024], name[1024];
-        for (uint32_t i = 0; i < count && st == NM_OK; i++) {
-            if (cur_get(&ce, 4) != 0x02014B50u) { st = NM_ERR_FORMAT; break; }
-            ce.pos += 6;
-            uint32_t method = (uint32_t)cur_get(&ce, 2);
-            ce.pos += 8;
-            uint32_t csize = (uint32_t)cur_get(&ce, 4), usize = (uint32_t)cur_get(&ce, 4);
-            uint32_t nl = (uint32_t)cur_get(&ce, 2), xl = (uint32_t)cur_get(&ce, 2), cl = (uint32_t)cur_get(&ce, 2);
-            ce.pos += 8;
-            uint32_t lho = (uint32_t)cur_get(&ce, 4);
-            size_t name_at = ce.pos;
-            if (ce.err || nl >= sizeof name || (size_t)nl + xl + cl > size - ce.pos) { st = NM_ERR_FORMAT; break; }
-            memcpy(name, z + name_at, nl);
-            name[nl] = 0;
-            ce.pos += (size_t)nl + xl + cl;
-            if (!nl || name[nl - 1] == '/' || usize > MAX_ENTRY_BYTES) continue;
-            cur lc = { z, size, lho, lho > size };
-            if (cur_get(&lc, 4) != 0x04034B50u) { st = NM_ERR_FORMAT; break; }
-            lc.pos += 22;
-            uint32_t ln = (uint32_t)cur_get(&lc, 2), lx = (uint32_t)cur_get(&lc, 2);
-            size_t dofs = lc.pos + ln + lx;
-            if (lc.err || dofs > size || csize > size - dofs) { st = NM_ERR_FORMAT; break; }
-            size_t kl = nm_norm_path(name, norm, sizeof norm);
-            if (!kl) continue;
-            entry en = { .method = (uint16_t)method, .size = usize, .csize = csize, .ofs = dofs };
-            st = idx_add(&m, norm, kl, &en);
-        }
-    }
-    if (st == NM_OK) st = idx_seal(&m);
-    if (st != NM_OK) { mount_free(&m); return st; }
-    return push_mount(c, &m);
+nm_status nm_content_mount_zip_at(nm_content *c, const char *path, uint64_t ofs, uint64_t size)
+{
+    if (size < 22 || size > 0xFFFFFFF0u) return NM_ERR_FORMAT;
+    if (nm_content_has(c, path)) return NM_OK;
+    mount m = { .kind = K_ZIP, .id = make_id(path), .path = dupstr(path), .data_base = ofs, .mem_size = (size_t)size };
+    if (m.path) return zip_push(c, &m);
+    mount_free(&m);
+    return NM_ERR_MEMORY;
 }
 
 /* ---- reading ---- */
 
-static nm_status zip_read(const mount *m, const entry *e, uint8_t *out)
+static nm_status zip_expand(const entry *e, const uint8_t *d, uint8_t *out)
 {
-    const uint8_t *d = m->mem + e->ofs;
-    if (e->method == 0) {
-        if (e->csize != e->size) return NM_ERR_FORMAT;
-        memcpy(out, d, e->size);
-        return NM_OK;
-    }
     if (e->method == 8) return nm_inflate(d, e->csize, out, e->size);
     if (e->method != 14) return NM_ERR_VERSION;
     if (e->csize >= 17 && !memcmp(d, "LZMA", 4)) return nm_lzma_decode(d + 12, d + 17, e->csize - 17, out, e->size);
     if (e->csize < 9 || d[2] != 5 || d[3] != 0) return NM_ERR_FORMAT;       /* standard zip: version, prop size, props */
     return nm_lzma_decode(d + 4, d + 9, e->csize - 9, out, e->size);
+}
+
+static nm_status zip_read(const mount *m, const entry *e, uint8_t *out)
+{
+    uint8_t h[30];                                  /* local header: its name and extra field can differ in length */
+    nm_status st = zip_get(m, e->ofs, h, sizeof h);
+    if (st != NM_OK) return st;
+    if (memcmp(h, "PK\3\4", 4)) return NM_ERR_FORMAT;
+    const uint64_t at = e->ofs + 30 + (uint32_t)(h[26] | h[27] << 8) + (uint32_t)(h[28] | h[29] << 8);
+    if (e->method == 0) return e->csize == e->size ? zip_get(m, at, out, e->size) : NM_ERR_FORMAT;
+    uint8_t *packed = malloc((size_t)e->csize + 1);
+    if (!packed) return NM_ERR_MEMORY;
+    st = zip_get(m, at, packed, e->csize);
+    if (st == NM_OK) st = zip_expand(e, packed, out);
+    free(packed);
+    return st;
 }
 
 static nm_status entry_read(const mount *m, const entry *e, uint8_t **data, size_t *size)

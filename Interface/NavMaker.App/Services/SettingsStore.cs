@@ -10,6 +10,7 @@ public sealed class AppSettings
     public List<string> RecentFiles { get; set; } = new();
     public string? LastGame { get; set; }
     public int Threads { get; set; }
+    public bool Quick { get; set; }
     /// <summary>Settings the user changed, per game: name to value text.</summary>
     public Dictionary<string, Dictionary<string, string>> Overrides { get; set; } = new();
 }

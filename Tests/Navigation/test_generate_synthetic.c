@@ -19,6 +19,20 @@ static scene *scene_new(void)
     return s;
 }
 
+/* Links to nowhere, or through walls. */
+static int broken_links(const nm_world *w, const nm_gen_params *p, const nm_mesh *m)
+{
+    int n = 0;
+    for (uint32_t i = 0; i < m->num_areas; i++)
+        for (int d = 0; d < 4; d++)
+            for (uint32_t k = 0; k < m->areas[i].connect[d].count; k++) {
+                const nm_area *to = nm_mesh_area(m, m->areas[i].connect[d].v[k]);
+                const nm_link r = nm_test_link(w, p, &m->areas[i], to, d, NULL);
+                n += r != NM_LINK_OK && r != NM_LINK_TOO_NARROW;
+            }
+    return n;
+}
+
 static nm_mesh *run(nm_ctx *ctx, scene *s, nm_world **keep)
 {
     nm_world *w = NULL;
@@ -26,6 +40,7 @@ static nm_mesh *run(nm_ctx *ctx, scene *s, nm_world **keep)
     s->p.user_seeds = &s->seed;
     CHECK(nm_world_create_test(s->b, s->n, &w) == NM_OK);
     CHECK(nm_generate(ctx, w, NULL, &s->p, &m) == NM_OK);
+    if (m) CHECK(broken_links(w, &s->p, m) == 0);
     if (keep) *keep = w;
     else nm_world_destroy(w);
     return m ? m : nm_mesh_create();
@@ -181,6 +196,23 @@ static void steps(void)
     box(s, 110, -210, -16, 510, 210, 450);
     m = run(NULL, s, NULL);
     CHECK(at(m, 400, 0, 450) && !at(m, 0, 0, 0));
+    done(m, s);
+}
+
+/* From a platform one may jump down on every side, but not across its corners. */
+static void platform(void)
+{
+    scene *s = scene_new();
+    box(s, -512, -512, -16, 512, 512, 0);
+    box(s, -100, -100, 0, 100, 100, 250);                /* nobody climbs it */
+    s->seed = nm_v3(0, 0, 270);
+    nm_mesh *m = run(NULL, s, NULL);
+    const nm_area *top = at(m, 0, 0, 250);
+    static const float out[4][2] = { { 0, -140 }, { 140, 0 }, { 0, 140 }, { -140, 0 } };
+    for (int d = 0; d < 4; d++) {
+        const nm_area *floor = at(m, out[d][0], out[d][1], 0);
+        CHECK(top && floor && nm_ids_has(&top->connect[d], floor->id) && !linked(floor, top));
+    }
     done(m, s);
 }
 
@@ -409,6 +441,7 @@ int main(void)
     wall_with_door();
     steps();
     stairs();
+    platform();
     slopes();
     crouch_passage();
     fence();

@@ -139,6 +139,16 @@ static void link_kinds(void)
     both(&s, 1, 2);
     CHECK(worst(s, NM_ISSUE_STEEP) == NM_SEV_INFO);
     CHECK(worst(joined(), NM_ISSUE_STEEP) == -1);
+    for (int rail = 0; rail < 2; rail++) {                             /* down from a platform; the floor goes on below it */
+        s = empty();
+        box(&s, -510, -510, -16, 510, 510, 0);
+        box(&s, -510, -510, 180, 0, 510, 200);
+        if (rail) box(&s, -5, -510, 200, 0, 510, 400);
+        area(&s, 1, -500, -500, 0, 500, 200.03f);
+        area(&s, 2, -300, -500, 500, 500, 0.03f);
+        link(&s, 1, 2, NM_EAST);
+        CHECK(worst(s, NM_ISSUE_BAD_LINK) == (rail ? NM_SEV_MEDIUM : -1));
+    }
     CHECK(worst(corridor(25), NM_ISSUE_BOTTLENECK) == NM_SEV_LOW);
     s = corridor(25);
     both(&s, 1, 3);                                                    /* another way round */

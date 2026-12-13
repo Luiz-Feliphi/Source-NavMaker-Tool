@@ -67,8 +67,7 @@ static double measure(nm_ctx *ctx, const char *steam, nm_content *c, const char 
         return -1;
     }
     free(data);
-    if (bsp->pak_size)
-        CHECK(nm_content_mount_zip(c, bsp->pak, bsp->pak_size) == NM_OK);
+    CHECK(nm_bsp_mount_pak(bsp, c) == NM_OK);
     double t0 = nm_now();
     CHECK(nm_world_create(ctx, bsp, c, &w) == NM_OK);
     double t1 = nm_now();

@@ -44,6 +44,22 @@ static bool coplanar(const gen *g, const garea *a, const garea *b)
     return nm_dot(an, bn) > (disp ? 0.7f : 0.99f);
 }
 
+/* Not in the engine, which compares two areas at a time: on rolling terrain many small bends add up to one area that
+ * hangs far above the ground or lies under it. */
+static bool follows_ground(const gen *g, const garea *a, const garea *b, int d)
+{
+    garea both = *a;                                /* shares the lists; only corners and heights are used */
+    both.node[d] = b->node[d];
+    both.node[right_of(d)] = b->node[right_of(d)];
+    area_build_from_nodes(g, &both);
+    const gnode *node = g->nodes;
+    for (int32_t row = both.node[NM_NW], left = both.node[NM_SW];; row = node[row].link[NM_SOUTH]) {
+        for (int32_t n = row; n >= 0 && node[n].pos.x <= both.se.x; n = node[n].link[NM_EAST])
+            if (fabsf(area_z(&both, node[n].pos.x, node[n].pos.y) - node[n].pos.z) > g->p.step_height) return false;
+        if (row == left || row < 0) return true;
+    }
+}
+
 static bool mergeable(const garea *a) { return has_nodes(a) && !(a->attr & NM_NAV_NO_MERGE); }
 
 static garea *merge_partner(const gen *g, const garea *a, int *dir)
@@ -59,7 +75,7 @@ static garea *merge_partner(const gen *g, const garea *a, int *dir)
             if (!mergeable(b) || size > max || a->attr != b->attr) continue;
             /* Our side d runs from corner d to d + 1; the same edge of b runs from corner d - 1 to d - 2. */
             if (a->node[d] != b->node[left_of(d)] || a->node[right_of(d)] != b->node[opposite(d)]) continue;
-            if (!coplanar(g, a, b)) continue;
+            if (!coplanar(g, a, b) || (on_displacement(g, a) && !follows_ground(g, a, b, d))) continue;
             *dir = d;
             return b;
         }
@@ -179,7 +195,7 @@ static bool split_pair(gen *g, garea *a, garea *b, int d)
     float over_lo = x ? above->nw.x : above->nw.y, over_hi = x ? above->se.x : above->se.y;
     float at = over_hi < hi ? over_hi : over_lo, len = over_hi < hi ? at - lo : hi - at;
     if (len < g->p.step_size) {
-        if (len < g->p.step_size * 0.3f || hi - lo <= g->p.step_size * 2) return false;
+        if (len < g->p.step_size * 0.3f || hi - lo <= g->p.step_size) return false;
         at += (g->p.step_size - len) * (low_side ? -1.0f : 1.0f);
     }
     bool link_down = area_linked(above, below, down);

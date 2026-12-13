@@ -15,6 +15,8 @@ nm_status nm_content_mount_vpk(nm_content *c, const char *dir_vpk_path);
 nm_status nm_content_mount_gma(nm_content *c, const char *path);
 /* Copies `data`. Entries: stored, deflate, and LZMA (method 14, used by the TF2 pak lump). */
 nm_status nm_content_mount_zip(nm_content *c, const void *data, size_t size);
+/* A zip inside a larger file, read piece by piece when needed: the pak lump of a big map is over 1 GB. */
+nm_status nm_content_mount_zip_at(nm_content *c, const char *path, uint64_t ofs, uint64_t size);
 /* Mounts everything the gameinfo.txt SearchPaths name, plus GMod addon folders and its mounted content.
  * game_dir is the folder that holds gameinfo.txt, e.g. ".../Team Fortress 2/tf". */
 nm_status nm_content_mount_game(nm_content *c, const char *game_dir);

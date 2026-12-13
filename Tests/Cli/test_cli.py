@@ -146,11 +146,28 @@ def real_map(tmp):
     cancel(tmp)
 
 
+def example_map(bsp, tmp):
+    """Large maps with their own content (over 1 GB packed into the file) and rolling terrain."""
+    report = tmp / "example.json"
+    code, _ = run("generate", bsp, "--game", "gmod", "--quick", "--analyze", "-o", tmp / "example.nav", "--force", "--report", report)
+    check(code == 0, f"{bsp.name}: exit {code}")
+    if code:
+        return
+    r = json.loads(report.read_text("utf-8"))
+    kinds = r["issuesByKind"]
+    afloat = kinds.get("off-ground", 0) + kinds.get("partly-off-ground", 0)
+    check(kinds.get("bad-link", 0) <= 1, f"{bsp.name}: {kinds.get('bad-link')} bad links")
+    check(afloat <= r["areas"] / 200, f"{bsp.name}: {afloat} of {r['areas']} areas leave the ground")
+    print(f"{bsp.name}: {r['areas']} areas, {kinds.get('bad-link', 0)} bad links, {afloat} off the ground")
+
+
 with tempfile.TemporaryDirectory() as folder:
     usage(Path(folder))
     defaults()
     check(run("games")[0] == 0, "games")
     if MAP.exists():
         real_map(Path(folder))
+    for bsp in sorted(Path(__file__).resolve().parents[2].glob("Examples/*/maps/*.bsp")):
+        example_map(bsp, Path(folder))
 print(f"{checks} checks, {failed} failed")
 sys.exit(1 if failed else 0 if MAP.exists() else 77)

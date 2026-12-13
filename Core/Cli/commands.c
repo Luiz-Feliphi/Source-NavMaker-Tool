@@ -22,6 +22,16 @@ static void mount(job *j, const options *o, const char *bsp_path, const nm_game 
     }
 }
 
+/* Maps are often handed out as an addon folder: maps/ next to models/. */
+static void mount_addon(job *j, const char *bsp_path)
+{
+    char dir[PATH_SIZE], models[PATH_SIZE + 16];
+    snprintf(dir, sizeof dir, "%s/../..", bsp_path);
+    snprintf(models, sizeof models, "%s/models", dir);
+    if (!path_exists(models) || nm_content_mount_dir(j->content, dir) != NM_OK) return;
+    nm_log(&j->ctx, NM_INFO, "using the models next to the map's folder");
+}
+
 static nm_status load_map(job *j, const options *o, const char *path, const nm_game *game)
 {
     job_stage(j, "bsp");
@@ -33,7 +43,9 @@ static nm_status load_map(job *j, const options *o, const char *path, const nm_g
     job_stage(j, "content");
     j->content = nm_content_create(&j->ctx);
     if (!j->content) return NM_ERR_MEMORY;
-    if (j->bsp->pak_size) nm_content_mount_zip(j->content, j->bsp->pak, j->bsp->pak_size);   /* the map's own files win */
+    if (nm_bsp_mount_pak(j->bsp, j->content) != NM_OK)                          /* the map's own files win */
+        nm_log(&j->ctx, NM_WARN, "the files packed into the map cannot be read: props that need them will be missing");
+    mount_addon(j, path);
     mount(j, o, path, game);
     if (nm_cancelled(&j->ctx)) return NM_ERR_CANCELLED;
     job_stage(j, "collision");

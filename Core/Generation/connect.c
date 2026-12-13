@@ -27,6 +27,13 @@ static bool can_drop(const gen *g, nm_vec3 from, nm_vec3 to)
     return t.fraction > 0 && !t.startsolid && t.endpos.z <= floor.z + g->p.step_height;
 }
 
+/* The node lies on the first corner of the cell it looks from. Exactly there the engine also finds the area across
+ * the corner, which a mover cannot cross into; one unit into the cell only areas that face it are found. */
+static nm_vec3 into_cell(nm_vec3 p, int d)
+{
+    return is_horizontal(d) ? nm_v3(p.x, p.y + 1.0f, p.z) : nm_v3(p.x + 1.0f, p.y, p.z);
+}
+
 static garea *jump_down_area(const gen *g, nm_vec3 from, int d)
 {
     if (!g->p.jump_connections) return NULL;
@@ -38,7 +45,7 @@ static garea *jump_down_area(const gen *g, nm_vec3 from, int d)
         q = moved(q, d, g->p.step_size);
         hull_plain(g, start, q, &t);
         if (t.fraction < 1.0f) return NULL;
-        garea *a = area_at(g, q, g->p.death_drop);
+        garea *a = area_at(g, into_cell(q, d), g->p.death_drop);
         if (a) return can_drop(g, from, nm_v3(q.x, q.y, area_z(a, q.x, q.y))) ? a : NULL;
     }
     return NULL;
@@ -237,4 +244,35 @@ void fix_connections(gen *g)
             if (cut.v[k] != a) area_cut(g, a, cut.v[k]);
     }
     free(cut.v);
+}
+
+/* ---- not in the engine ---- */
+
+static nm_area outline(const garea *a) { return (nm_area){ .nw = a->nw, .se = a->se, .ne_z = a->ne_z, .sw_z = a->sw_z }; }
+
+static bool leads_to(const garea *a, const garea *b)
+{
+    for (int d = 0; d < 4; d++)
+        if (area_linked(a, b, d)) return true;
+    return false;
+}
+
+/* Jumps down were found with a hull one unit wide, and merging has moved the sides since. Those that a whole body
+ * cannot make go: a bot would run against the railing for ever. Links both ways were walked while sampling and stay,
+ * unless they lead to the top of an obstacle that nobody can climb. */
+void drop_impossible_jumps(gen *g)
+{
+    for (uint32_t i = 0; i < g->num_list; i++) {
+        garea *a = g->list[i];
+        const nm_area from = outline(a);
+        for (int d = 0; d < 4; d++)
+            for (uint32_t k = a->out[d].n; k-- > 0;) {
+                garea *b = a->out[d].v[k];
+                const bool both_ways = leads_to(b, a);
+                if (both_ways && !(b->attr & NM_NAV_OBSTACLE_TOP)) continue;
+                const nm_area to = outline(b);
+                const nm_link r = nm_test_link(g->world, &g->p, &from, &to, d, NULL);
+                if (both_ways ? r == NM_LINK_TOO_HIGH : r != NM_LINK_OK && r != NM_LINK_TOO_NARROW) area_unlink(g, a, b, d);
+            }
+    }
 }

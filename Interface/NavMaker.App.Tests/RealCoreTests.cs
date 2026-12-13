@@ -25,11 +25,11 @@ public class RealCoreTests
         Assert.Contains(vm.Settings.Numbers, n => n.Name == "step_size");
 
         vm.Job = vm.Jobs.First(j => j.Kind == JobKind.GenerateAnalyseOptimise);
-        vm.BspPath = Map; vm.OutputPath = output; vm.Settings.OptMerge = false;
+        vm.BspPath = Map; vm.OutputPath = output; vm.Settings.OptHeights = false;
         await vm.StartCommand.ExecuteAsync(null);
         Assert.Equal(Loc.T("state.done"), vm.Run.State);
         Assert.True(vm.Report.HasReport); Assert.True(vm.CanApply); Assert.False(File.Exists(output));
-        Assert.DoesNotContain(vm.Report.Changes, c => c.Kind == "merge");
+        Assert.DoesNotContain(vm.Report.Changes, c => c.Kind == "fix-height");
 
         await vm.ApplyCommand.ExecuteAsync(null);
         Assert.Equal(Loc.T("state.done"), vm.Run.State);
